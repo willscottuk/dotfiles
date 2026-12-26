@@ -54,6 +54,7 @@ chezmoi apply
 - **`setup/Brewfile`** — All Homebrew packages and casks installed on macOS.
 - **`.chezmoi.toml.tmpl`** — Chezmoi config template. Sets `brewbin` based on OS (`/opt/homebrew/bin` on macOS, `/home/linuxbrew/.linuxbrew/bin` on Linux). Uses `delta` as diff pager.
 - **`setup/authorized_keys`** — SSH keys added to every machine by `private_dot_ssh/modify_private_authorized_keys.tmpl`. Keys already on a machine are kept, unless listed in `setup/authorized_keys.revoked`.
+- **`setup/sudo-ssh.sh`** — Lets sudo accept the keys in `setup/authorized_keys` through the forwarded agent, from a root-owned copy.
 - **`run_onchange_after_packages.sh.tmpl`** — Installs new packages when the Brewfile changes.
 - **`dot_local/bin/executable_dotfiles-sync`** — Updates this machine and the hosts in `~/.config/dotfiles-hosts`.
 

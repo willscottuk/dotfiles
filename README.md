@@ -33,7 +33,15 @@ dotfiles-sync           # pull and apply, here and on every host
 
 A file you edited by hand on a machine is left alone and reported. Machines without chezmoi need `install.sh` first.
 
-To retire an SSH key everywhere, move it from `setup/authorized_keys` to `setup/authorized_keys.revoked`.
+To retire an SSH key everywhere, move it from `setup/authorized_keys` to `setup/authorized_keys.revoked`. Then run `setup/sudo-ssh.sh` on each server, because sudo keeps its own copy.
+
+## sudo with your SSH key
+
+`install.sh` sets this up on Debian and Ubuntu. To set it up or refresh the accepted keys on an existing server, connect with your key forwarded and run:
+
+```shell
+~/.local/share/chezmoi/setup/sudo-ssh.sh
+```
 
 ## Inspiration
 

@@ -272,35 +272,11 @@ install_omzsh() {
 configure_sudo_ssh() {
   info "🔑  Configuring sudo authentication via SSH agent..."
 
-  # Preserve SSH_AUTH_SOCK when sudoing
-  local sudoers_file="/etc/sudoers.d/ssh-auth-sock"
-  if [ -f "$sudoers_file" ]; then
-    success "⏭️  SSH agent sudo config already exists. Skipping..."
+  local script="${HOME}/.local/share/chezmoi/setup/sudo-ssh.sh"
+  if [ -f "$script" ]; then
+    bash "$script"
   else
-    echo 'Defaults env_keep += "SSH_AUTH_SOCK"' | sudo tee "$sudoers_file" > /dev/null
-    sudo chmod 440 "$sudoers_file"
-    success "SSH_AUTH_SOCK preserved in sudo environment."
-  fi
-
-  # Linux only: install pam_ssh_agent_auth so sudo authenticates via SSH key
-  if [ "$(uname)" = "Linux" ]; then
-    if dpkg -s libpam-ssh-agent-auth &>/dev/null 2>&1; then
-      success "⏭️  libpam-ssh-agent-auth already installed. Skipping..."
-    else
-      info "    Installing libpam-ssh-agent-auth..."
-      sudo apt-get update
-      sudo apt-get install -y libpam-ssh-agent-auth
-    fi
-
-    local pam_sudo="/etc/pam.d/sudo"
-    local pam_line="auth sufficient pam_ssh_agent_auth.so file=%h/.ssh/authorized_keys"
-    if grep -qF "pam_ssh_agent_auth" "$pam_sudo"; then
-      success "⏭️  PAM sudo already configured. Skipping..."
-    else
-      # Insert before the first auth or @include line (Ubuntu uses @include common-auth)
-      sudo sed -i "0,/^auth\|^@include/s||${pam_line}\n&|" "$pam_sudo"
-      success "PAM sudo configured to use SSH agent."
-    fi
+    error "🚨  ${script} not found — skipping"
   fi
 
   finish
