@@ -1,0 +1,2 @@
+# Public keys to remove from every machine, one per line. Keep a key here after
+# you retire it, so machines that sync late still drop it.

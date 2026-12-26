@@ -22,6 +22,19 @@ chezmoi init https://github.com/willscottuk/dotfiles.git
 chezmoi init
 ```
 
+## Update every machine
+
+List the other machines in `~/.config/dotfiles-hosts`, one ssh name per line, then run:
+
+```shell
+dotfiles-sync --check   # what is waiting
+dotfiles-sync           # pull and apply, here and on every host
+```
+
+A file you edited by hand on a machine is left alone and reported. Machines without chezmoi need `install.sh` first.
+
+To retire an SSH key everywhere, move it from `setup/authorized_keys` to `setup/authorized_keys.revoked`.
+
 ## Inspiration
 
 [`chimurai`](https://github.com/chimurai/dotfiles)

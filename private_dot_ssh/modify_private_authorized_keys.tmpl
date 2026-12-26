@@ -1,0 +1,28 @@
+#!/bin/sh
+# Adds the keys in setup/authorized_keys and removes the ones in
+# setup/authorized_keys.revoked. Any other key on this machine is kept, so
+# service logins (deploys, OliveTin) survive "chezmoi apply".
+current=$(cat; echo x); current=${current%x}
+wanted=$(cat <<'KEYS'
+{{ include "setup/authorized_keys" | trim }}
+KEYS
+)
+revoked=$(cat <<'KEYS'
+{{ include "setup/authorized_keys.revoked" | trim }}
+KEYS
+)
+CURRENT=$current WANTED=$wanted REVOKED=$revoked awk '
+  # The key itself is the field that starts with AAAA, whatever comes before it
+  function blob(line,  n, f, i) {
+    if (line ~ /^[ \t]*#/) return ""
+    n = split(line, f, /[ \t]+/)
+    for (i = 1; i <= n; i++) if (f[i] ~ /^AAAA/) return f[i]
+    return ""
+  }
+  BEGIN {
+    n = split(ENVIRON["REVOKED"], r, "\n"); for (i = 1; i <= n; i++) if (blob(r[i]) != "") gone[blob(r[i])] = 1
+    n = split(ENVIRON["CURRENT"], c, "\n"); if (c[n] == "") n--
+    for (i = 1; i <= n; i++) { b = blob(c[i]); if (b in gone) continue; if (b != "") have[b] = 1; print c[i] }
+    n = split(ENVIRON["WANTED"], w, "\n")
+    for (i = 1; i <= n; i++) { b = blob(w[i]); if (b != "" && !(b in have) && !(b in gone)) print w[i] }
+  }'

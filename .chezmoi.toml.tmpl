@@ -1,5 +1,7 @@
+{{- if lookPath "delta" }}
 [diff]
     pager = "delta"
+{{- end }}
 [data]
 {{- if (eq .chezmoi.os "darwin") }}
     brewbin = "/opt/homebrew/bin"

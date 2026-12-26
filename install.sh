@@ -83,7 +83,7 @@ else
     else
       # Fetch the SSH key first: without it the new user could not log in
       local keys
-      keys="$(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPO}/main/private_dot_ssh/private_authorized_keys")" \
+      keys="$(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPO}/main/setup/authorized_keys")" \
         || { error "Could not download the SSH key. No user was created."; exit 1; }
       ssh-keygen -l -f - <<< "$keys" > /dev/null \
         || { error "The downloaded SSH key is not valid. No user was created."; exit 1; }
