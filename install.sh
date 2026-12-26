@@ -99,8 +99,8 @@ else
       success "User has been added to system!"
 
       # Add ssh keys
-      install -d -m 700 -o "$username" -g "$username" "/home/$username/.ssh"
-      install -m 600 -o "$username" -g "$username" /dev/stdin "/home/$username/.ssh/authorized_keys" <<< "$keys"
+      install -d -m 700 -o "$username" -g "$(id -gn "$username")" "/home/$username/.ssh"
+      install -m 600 -o "$username" -g "$(id -gn "$username")" /dev/stdin "/home/$username/.ssh/authorized_keys" <<< "$keys"
 
         IPV4_ADDRESS=$(curl -fsS https://checkip.amazonaws.com || echo "<this server>")
         info "🧑‍💻  Now ssh as the new user, then run this script again"
@@ -190,6 +190,7 @@ install_zsh() {
       brew install zsh zsh-completions
     elif _exists apt-get; then
       # The login shell must not depend on Homebrew: if brew broke, SSH logins would too
+      sudo apt-get update
       sudo apt-get install -y zsh
     elif [ "$(uname)" = "Linux" ]; then
       brew install zsh zsh-completions
@@ -287,6 +288,7 @@ configure_sudo_ssh() {
       success "⏭️  libpam-ssh-agent-auth already installed. Skipping..."
     else
       info "    Installing libpam-ssh-agent-auth..."
+      sudo apt-get update
       sudo apt-get install -y libpam-ssh-agent-auth
     fi
 
