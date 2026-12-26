@@ -24,11 +24,12 @@ chezmoi init
 
 ## Update every machine
 
-List the other machines in `~/.config/dotfiles-hosts`, one ssh name per line, then run:
+The other machines are listed in `~/.config/dotfiles-hosts`, one ssh name per line.
 
 ```shell
 dotfiles-sync --check   # what is waiting
 dotfiles-sync           # pull and apply, here and on every host
+dotfiles-sync --add NAME   # add a new server to the list
 ```
 
 A file you edited by hand on a machine is left alone and reported. Machines without chezmoi need `install.sh` first.
@@ -43,12 +44,11 @@ To retire an SSH key everywhere, move it from `setup/authorized_keys` to `setup/
 ~/.local/share/chezmoi/setup/sudo-ssh.sh
 ```
 
-Your key is only forwarded to servers you name in `~/.ssh/config` on the machine you connect from. While you are connected, root on that server can use your forwarded key, so list only servers you trust:
+Your key is only forwarded to the servers in `~/.config/dotfiles-hosts`; `dotfiles-sync` writes that into your ssh config. While you are connected, root on that server can use your forwarded key, so list only servers you trust.
 
-```
-Host server1 server2
-  ForwardAgent yes
-```
+## SSH login alerts
+
+`setup/ssh-login-alerts.sh` sends an ntfy message for every successful SSH login. Run it on your Mac: it installs on every listed server, or on the ones you name, and asks for the ntfy address.
 
 ## Inspiration
 

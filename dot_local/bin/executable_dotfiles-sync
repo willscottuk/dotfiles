@@ -3,14 +3,44 @@
 #
 #   dotfiles-sync           pull and apply everywhere
 #   dotfiles-sync --check   show what is waiting, change nothing
-#   dotfiles-sync jupiter   only the named hosts
+#   dotfiles-sync NAME      only the named hosts
+#   dotfiles-sync --add NAME   add a server to the list, then update it
 #
 # The hosts file has one ssh name per line. It stays out of the repo, which is public.
+# ssh forwards your key to exactly these hosts, through ~/.ssh/dotfiles-hosts.conf.
 # A machine where a managed file was edited by hand is left alone and reported.
 set -u
 
 hosts_file="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles-hosts"
 mode=apply; [ "${1:-}" = "--check" ] && { mode=check; shift; }
+if [ "${1:-}" = "--add" ]; then
+  shift
+  [ $# -gt 0 ] || { echo "Usage: dotfiles-sync --add NAME" >&2; exit 1; }
+  mkdir -p "$(dirname "$hosts_file")"
+  # A last line without a newline would otherwise swallow the new name
+  [ -s "$hosts_file" ] && [ -n "$(tail -c1 "$hosts_file")" ] && echo >> "$hosts_file"
+  for h in "$@"; do grep -qxF -- "$h" "$hosts_file" 2>/dev/null || echo "$h" >> "$hosts_file"; done
+fi
+
+listed=()
+if [ -f "$hosts_file" ]; then
+  while read -r h _ || [ -n "$h" ]; do case "$h" in ''|\#*) ;; *) listed+=("$h");; esac; done < "$hosts_file"
+fi
+
+# Forward the key to the listed hosts only, so there is one list to keep.
+if [ $mode = apply ] && [ ${#listed[@]} -gt 0 ]; then
+  mkdir -p -m 700 "$HOME/.ssh"
+  { echo "# Written by dotfiles-sync from $hosts_file"
+    echo "Host ${listed[*]##*@}"
+    echo "  ForwardAgent yes"; } > "$HOME/.ssh/dotfiles-hosts.conf"
+  config="$HOME/.ssh/config"
+  if ! grep -qE '^Include (~/\.ssh/)?dotfiles-hosts\.conf' "$config" 2>/dev/null; then
+    # At the top: an Include further down would belong to the Host above it
+    old=$(cat "$config" 2>/dev/null)
+    [ -f "$config" ] && cp -p "$config" "$config.before-dotfiles-sync"
+    (umask 077; printf 'Include dotfiles-hosts.conf\n\n%s\n' "$old" > "$config")
+  fi
+fi
 
 # Runs on each machine. ssh gives no login shell, so Homebrew's path is set here.
 read -r -d '' remote <<'REMOTE'
@@ -43,11 +73,8 @@ run() { # name, command...
 
 if [ $# -eq 0 ]; then
   run "this machine" bash -s
-  if [ -f "$hosts_file" ]; then
-    while read -r h _; do case "$h" in ''|\#*) ;; *) set -- "$@" "$h";; esac; done < "$hosts_file"
-  else
-    echo "No $hosts_file, so only this machine was updated."
-  fi
+  [ ${#listed[@]} -gt 0 ] || echo "No servers in $hosts_file, so only this machine was updated."
+  set -- ${listed[@]+"${listed[@]}"}
 fi
 # No agent forwarding: the update needs no keys on the far side
 for h in "$@"; do run "$h" ssh -o BatchMode=yes -o ConnectTimeout=10 -o ForwardAgent=no "$h" bash -s; done

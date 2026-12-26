@@ -312,6 +312,12 @@ on_finish() {
   echo
   success "Setup was successfully done!"
   success "Happy Coding!"
+  if [ "$(uname)" = "Linux" ]; then
+    echo
+    info "👉  New server? On your Mac, run these with the name you ssh to:"
+    info "      dotfiles-sync --add NAME"
+    info "      ~/.local/share/chezmoi/setup/ssh-login-alerts.sh NAME"
+  fi
   echo
   echo -ne "$RED"'-_-_-_-_-_-_-_-_-_-_-_-_-_-_'
   echo -e  "$RESET""$BOLD"',------,'"$RESET"
