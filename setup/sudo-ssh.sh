@@ -34,11 +34,13 @@ fi
 sudo install -m 644 -o root -g root "$keys_from" "$keys_to"
 
 line="auth sufficient pam_ssh_agent_auth.so file=$keys_to"
-if grep -qE '^[^#]*pam_ssh_agent_auth\.so' "$pam"; then
+if grep -qE "^[^#]*pam_ssh_agent_auth\.so.*file=$keys_to( |\$)" "$pam"; then
+  : # already uses this list; leave a hand-tuned line as it is
+elif grep -qE '^[^#]*pam_ssh_agent_auth\.so' "$pam"; then
   sudo sed -i -E "s|^[^#]*pam_ssh_agent_auth\.so.*|$line|" "$pam"
 else
   # Before the first auth or @include line (Ubuntu uses @include common-auth)
   sudo sed -i "0,/^auth\|^@include/s||$line\n&|" "$pam"
 fi
-grep -qF "$line" "$pam" || { echo "Could not set up $pam" >&2; exit 1; }
+grep -qE "^[^#]*pam_ssh_agent_auth\.so.*file=$keys_to( |\$)" "$pam" || { echo "Could not set up $pam" >&2; exit 1; }
 echo "sudo now accepts the SSH keys in $keys_to"

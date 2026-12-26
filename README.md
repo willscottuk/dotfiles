@@ -43,6 +43,13 @@ To retire an SSH key everywhere, move it from `setup/authorized_keys` to `setup/
 ~/.local/share/chezmoi/setup/sudo-ssh.sh
 ```
 
+Your key is only forwarded to servers you name in `~/.ssh/config` on the machine you connect from. While you are connected, root on that server can use your forwarded key, so list only servers you trust:
+
+```
+Host server1 server2
+  ForwardAgent yes
+```
+
 ## Inspiration
 
 [`chimurai`](https://github.com/chimurai/dotfiles)
