@@ -22,10 +22,16 @@ fi
 [ $# -gt 0 ] || { echo "Name the servers, or list them in $hosts_file" >&2; exit 1; }
 
 if [ -z "${NTFY_URL:-}" ]; then
-  read -rsp "Address of the ntfy topic, including ?auth= (hidden as you paste): " NTFY_URL; echo
+  read -rp "ntfy server, such as http://ntfy.example: " server
+  read -rp "Topic [ssh-logins]: " topic
+  read -rsp "Token (hidden as you paste): " token; echo
+  [[ "$token" =~ ^tk_[A-Za-z0-9]+$ ]] || { echo "A token starts with tk_" >&2; exit 1; }
+  # ntfy takes the whole Authorization header, base64url without padding
+  auth=$(printf 'Bearer %s' "$token" | base64 | tr '+/' '-_' | tr -d '\n=')
+  NTFY_URL="${server%/}/${topic:-ssh-logins}?auth=$auth"
 fi
 # Restricting the characters also makes it safe to place in the script below
-[[ "$NTFY_URL" =~ ^https?://[A-Za-z0-9._:/-]+\?auth=[A-Za-z0-9_=%-]+$ ]] || { echo "That should look like http://host/topic?auth=..." >&2; exit 1; }
+[[ "$NTFY_URL" =~ ^https?://[A-Za-z0-9._:/-]+\?auth=[A-Za-z0-9_=%-]+$ ]] || { echo "The server should look like http://host, and the topic like ssh-logins" >&2; exit 1; }
 [[ "${QUIET:-}" =~ ^[A-Za-z0-9._\ -]*$ ]] || { echo "QUIET should be account names separated by spaces." >&2; exit 1; }
 
 failed=()
