@@ -1,5 +1,6 @@
 # Homebrew initialization
-eval "$({{ .brewbin }}/brew shellenv)"
+# (skipped when Homebrew is missing, so a login shell always works)
+[[ -x {{ .brewbin }}/brew ]] && eval "$({{ .brewbin }}/brew shellenv)"
 
 # PREREQUISITE
 # ------------
@@ -26,7 +27,7 @@ zstyle ':completion:*:git-checkout:*' sort false
 zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls -1 --color=always $realpath'
 zstyle ':fzf-tab:*' switch-group '<' '>'
 
-eval "$(sheldon source)"
+(( $+commands[sheldon] )) && eval "$(sheldon source)"
 
 # colors
 # ------
@@ -40,7 +41,7 @@ colors
 # ------
 #
 # using [starship](https://starship.rs/)
-eval "$(starship init zsh)"
+(( $+commands[starship] )) && eval "$(starship init zsh)"
 
 # key binding
 # -----------

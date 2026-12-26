@@ -52,7 +52,7 @@ chezmoi apply
 - **`dot_config/starship.toml`** — Starship prompt configuration.
 - **`setup/Brewfile`** — All Homebrew packages and casks installed on macOS.
 - **`.chezmoi.toml.tmpl`** — Chezmoi config template. Sets `brewbin` based on OS (`/opt/homebrew/bin` on macOS, `/home/linuxbrew/.linuxbrew/bin` on Linux). Uses `delta` as diff pager.
-- **`private_dot_ssh/authorized_keys`** — SSH authorized keys (deployed with 0600 permissions).
+- **`private_dot_ssh/private_authorized_keys`** — SSH authorized keys (deployed with 0600 permissions).
 
 ## Template variables
 
