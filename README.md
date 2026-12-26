@@ -48,7 +48,7 @@ Your key is only forwarded to the servers in `~/.config/dotfiles-hosts`; `dotfil
 
 ## SSH login alerts
 
-`setup/ssh-login-alerts.sh` sends an ntfy message for every successful SSH login. Run it on your Mac: it installs on every listed server, or on the ones you name, and asks for the ntfy server, topic and token.
+`setup/ssh-login-alerts.sh` sends an ntfy message for successful SSH logins. Repeats from the same account, address and key within 15 minutes are counted in the next message instead. Run it on your Mac: it installs on every listed server, or on the ones you name, and asks for the ntfy server, topic and token.
 
 ## Inspiration
 
