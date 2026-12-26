@@ -1,0 +1,82 @@
+#!/bin/bash
+# Update the dotfiles on this machine and on every host in ~/.config/dotfiles-hosts.
+#
+#   dotfiles-sync           pull and apply everywhere
+#   dotfiles-sync --check   show what is waiting, change nothing
+#   dotfiles-sync NAME      only the named hosts
+#   dotfiles-sync --add NAME   add a server to the list, then update it
+#
+# The hosts file has one ssh name per line. It stays out of the repo, which is public.
+# ssh forwards your key to exactly these hosts, through ~/.ssh/dotfiles-hosts.conf.
+# A machine where a managed file was edited by hand is left alone and reported.
+set -u
+
+hosts_file="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles-hosts"
+mode=apply; [ "${1:-}" = "--check" ] && { mode=check; shift; }
+if [ "${1:-}" = "--add" ]; then
+  shift
+  [ $# -gt 0 ] || { echo "Usage: dotfiles-sync --add NAME" >&2; exit 1; }
+  mkdir -p "$(dirname "$hosts_file")"
+  # A last line without a newline would otherwise swallow the new name
+  [ -s "$hosts_file" ] && [ -n "$(tail -c1 "$hosts_file")" ] && echo >> "$hosts_file"
+  for h in "$@"; do grep -qxF -- "$h" "$hosts_file" 2>/dev/null || echo "$h" >> "$hosts_file"; done
+fi
+
+listed=()
+if [ -f "$hosts_file" ]; then
+  while read -r h _ || [ -n "$h" ]; do case "$h" in ''|\#*) ;; *) listed+=("$h");; esac; done < "$hosts_file"
+fi
+
+# Forward the key to the listed hosts only, so there is one list to keep.
+if [ $mode = apply ] && [ ${#listed[@]} -gt 0 ]; then
+  mkdir -p -m 700 "$HOME/.ssh"
+  { echo "# Written by dotfiles-sync from $hosts_file"
+    echo "Host ${listed[*]##*@}"
+    echo "  ForwardAgent yes"; } > "$HOME/.ssh/dotfiles-hosts.conf"
+  config="$HOME/.ssh/config"
+  if ! grep -qE '^Include (~/\.ssh/)?dotfiles-hosts\.conf' "$config" 2>/dev/null; then
+    # At the top: an Include further down would belong to the Host above it
+    old=$(cat "$config" 2>/dev/null)
+    [ -f "$config" ] && cp -p "$config" "$config.before-dotfiles-sync"
+    (umask 077; printf 'Include dotfiles-hosts.conf\n\n%s\n' "$old" > "$config")
+  fi
+fi
+
+# Runs on each machine. ssh gives no login shell, so Homebrew's path is set here.
+read -r -d '' remote <<'REMOTE'
+PATH="$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:$PATH"
+command -v chezmoi >/dev/null || { echo "chezmoi is not installed"; exit 3; }
+[ -d "$(chezmoi source-path 2>/dev/null || echo "$HOME/.local/share/chezmoi")/.git" ] || { echo "chezmoi is not set up here"; exit 3; }
+src="$HOME/.local/share/chezmoi"
+if [ "$MODE" = check ]; then
+  git -C "$src" fetch -q </dev/null || exit 1
+  new=$(git -C "$src" log --format='  %h %s' HEAD..@{u})
+  [ -n "$new" ] && printf 'new commits:\n%s\n' "$new" || echo "up to date"
+  # What differs here now: an M in the first column is a file edited by hand
+  chezmoi status 2>/dev/null </dev/null || true
+else
+  git -C "$src" pull -q --ff-only </dev/null || exit 1
+  chezmoi init >/dev/null </dev/null || exit 1
+  chezmoi apply --no-tty --keep-going </dev/null || exit 1
+  echo "now at $(git -C "$src" log -1 --format='%h %s')"
+fi
+REMOTE
+
+failed=()
+run() { # name, command...
+  local name=$1; shift
+  echo "== $name"
+  if printf 'MODE=%s\n%s\n' "$mode" "$remote" | "$@" 2>&1 | sed 's/^/   /'; [ "${PIPESTATUS[1]}" -ne 0 ]; then
+    failed+=("$name")
+  fi
+}
+
+if [ $# -eq 0 ]; then
+  run "this machine" bash -s
+  [ ${#listed[@]} -gt 0 ] || echo "No servers in $hosts_file, so only this machine was updated."
+  set -- ${listed[@]+"${listed[@]}"}
+fi
+# No agent forwarding: the update needs no keys on the far side
+for h in "$@"; do run "$h" ssh -o BatchMode=yes -o ConnectTimeout=10 -o ForwardAgent=no "$h" bash -s; done
+
+[ ${#failed[@]} -eq 0 ] || { echo; echo "Needs a look: ${failed[*]}"; exit 1; }

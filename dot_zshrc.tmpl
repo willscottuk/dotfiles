@@ -1,5 +1,6 @@
 # Homebrew initialization
-eval "$({{ .brewbin }}/brew shellenv)"
+# (skipped when Homebrew is missing, so a login shell always works)
+[[ -x {{ .brewbin }}/brew ]] && eval "$({{ .brewbin }}/brew shellenv)"
 
 # PREREQUISITE
 # ------------
@@ -11,6 +12,13 @@ eval "$({{ .brewbin }}/brew shellenv)"
 # --------
 zstyle :omz:plugins:ssh-agent agent-forwarding yes
 
+# plugins
+# -------
+#
+# Before compinit, so completions from plugins are found. Most plugins are
+# deferred and load just after the first prompt, in the order of plugins.toml.
+(( $+commands[sheldon] )) && eval "$(sheldon source)"
+
 # completion
 # ----------
 autoload -Uz compinit
@@ -21,12 +29,15 @@ zstyle ':completion:*' matcher-list '' 'm:{a-z}={A-Z}' '+m:{A-Z}={a-z}' 'm:{a-zA
 zstyle ':completion:*:descriptions' format '[%d]'
 zstyle ':completion:*:messages' format '%d'
 zstyle ':completion:*:warnings' format 'No matches for: %d'
-zstyle ':completion:*:default' menu select=1
+# fzf-tab replaces zsh's own menu
+zstyle ':completion:*' menu no
 zstyle ':completion:*:git-checkout:*' sort false
 zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls -1 --color=always $realpath'
 zstyle ':fzf-tab:*' switch-group '<' '>'
 
-eval "$(sheldon source)"
+# fzf key bindings (Ctrl-R, Ctrl-T) from the installed version, and z
+(( $+commands[fzf] )) && source <(fzf --zsh 2>/dev/null)
+(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 
 # colors
 # ------
@@ -40,7 +51,7 @@ colors
 # ------
 #
 # using [starship](https://starship.rs/)
-eval "$(starship init zsh)"
+(( $+commands[starship] )) && eval "$(starship init zsh)"
 
 # key binding
 # -----------

@@ -26,14 +26,14 @@ github = "romkatv/zsh-defer"
 defer = "{% for file in files %}zsh-defer source \"{{ file }}\"\n{% endfor %}"
 
 # plugins
-
-[plugins.zsh-syntax-highlighting]
-github = "zsh-users/zsh-syntax-highlighting"
-apply = ["defer"]
+#
+# Order matters: fzf-tab before anything that wraps widgets, and
+# zsh-syntax-highlighting last.
 
 [plugins.zsh-completions]
 github = "zsh-users/zsh-completions"
-apply = ["defer"]
+dir = "src"
+apply = ["fpath"]
 
 [plugins.ohmyzsh]
 github = 'ohmyzsh/ohmyzsh'
@@ -41,19 +41,16 @@ dir = 'plugins'
 use = ['ssh-agent/*.plugin.zsh', 'git-auto-fetch/*.plugin.zsh', 'asdf/*.plugin.zsh']
 apply = ["defer"]
 
-[plugins.fzf]
-github = "junegunn/fzf"
-dir = "shell"
-use = ["*.zsh"]
-apply = ["defer"]
-
 [plugins.fzf-tab]
 github = "Aloxaf/fzf-tab"
 apply = ["defer"]
 
-[plugins.zoxide]
-github = "ajeetdsouza/zoxide"
+[plugins.zsh-autosuggestions]
+github = "zsh-users/zsh-autosuggestions"
+use = ["{{ name }}.zsh"]
 apply = ["defer"]
 
-[plugins.deco]
-github = "amutake/deco.zsh"
+[plugins.zsh-syntax-highlighting]
+github = "zsh-users/zsh-syntax-highlighting"
+use = ["{{ name }}.zsh"]
+apply = ["defer"]

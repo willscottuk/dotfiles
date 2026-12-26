@@ -6,9 +6,6 @@
 #   http://askubuntu.com/questions/22037/aliases-not-available-when-using-sudo
 alias sudo='sudo '
 
-# Always passes ssh keys to the agent
-alias ssh='ssh -A'
-
 _exists() {
   command -v $1 > /dev/null 2>&1
 }
@@ -45,7 +42,11 @@ alias term='open -a iterm.app'
 alias reload="source $HOME/.zshrc"
 
 # My IP
-alias myip='ifconfig | sed -En "s/127.0.0.1//;s/.*inet (addr:)?(([0-9]*\.){3}[0-9]*).*/\2/p"'
+if ! _exists ifconfig; then
+  alias myip='hostname -I'
+else
+  alias myip='ifconfig | sed -En "s/127.0.0.1//;s/.*inet (addr:)?(([0-9]*\.){3}[0-9]*).*/\2/p"'
+fi
 
 # Show $PATH in readable view
 alias path='echo -e ${PATH//:/\\n}'
@@ -69,13 +70,12 @@ if _exists lsd; then
   alias lt='lsd --tree'
 fi
 
-# cat with syntax highlighting
+# bat: cat with syntax highlighting. Not aliased to cat, so output copies cleanly
 # https://github.com/sharkdp/bat
 if _exists bat; then
   # Run to list all themes:
   #   bat --list-themes
   export BAT_THEME='base16'
-  alias cat='bat'
 fi
 
 # Output from (c|b)at for clipboard

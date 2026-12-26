@@ -75,25 +75,36 @@ else
   # We can't install Homebrew as root; we need to create a user
   if ! _exists brew; then
     read -p "Enter username : " username
-    read -s -p "Enter password : " password
-    #echo $username
+    IFS= read -r -s -p "Enter password : " password
+    echo
     if id "$username" &>/dev/null; then
       error "user ${username} already exists"
       exit 1
     else
-      echo 'user does not already exist'
-      useradd -m -p $(openssl passwd -1 $password) $username
-      [ $? -eq 0 ] && success "User has been added to system!" || error "Failed to add the user!"
-      # Add them to sudoers
-      echo $username'  ALL=(ALL:ALL) ALL' >> /etc/sudoers
+      # Fetch the SSH key first: without it the new user could not log in
+      local keys
+      keys="$(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPO}/main/setup/authorized_keys")" \
+        || { error "Could not download the SSH key. No user was created."; exit 1; }
+      ssh-keygen -l -f - <<< "$keys" > /dev/null \
+        || { error "The downloaded SSH key is not valid. No user was created."; exit 1; }
+
+      useradd -m -s /bin/bash "$username"
+      printf '%s:%s\n' "$username" "$password" | chpasswd
+      # Allow sudo (group is "sudo" on Debian/Ubuntu, "wheel" on Red Hat family)
+      if getent group sudo > /dev/null; then
+        usermod -aG sudo "$username"
+      else
+        usermod -aG wheel "$username"
+      fi
+      success "User has been added to system!"
+
       # Add ssh keys
-        # Make directory
-        sudo -u $username mkdir -p /home/$username/.ssh
-        sudo -u $username touch /home/$username/.ssh/authorized_keys
-        curl --output >(cat >> /home/$username/.ssh/authorized_keys) https://raw.githubusercontent.com/${GITHUB_REPO}/main/private_dot_ssh/authorized_keys
-        IPV4_ADDRESS=$(curl -s checkip.amazonaws.com)
-        error "🧑‍💻  Now ssh as the new user"
-        echo "    ssh -A ${username}"
+      install -d -m 700 -o "$username" -g "$(id -gn "$username")" "/home/$username/.ssh"
+      install -m 600 -o "$username" -g "$(id -gn "$username")" /dev/stdin "/home/$username/.ssh/authorized_keys" <<< "$keys"
+
+        IPV4_ADDRESS=$(curl -fsS https://checkip.amazonaws.com || echo "<this server>")
+        info "🧑‍💻  Now ssh as the new user, then run this script again"
+        echo "    ssh -A ${username}@${IPV4_ADDRESS}"
 
         exit 0
 
@@ -116,8 +127,11 @@ install_homebrew() {
     fi
 
     info "    Installing Homebrew..."
-    ## TODO - If Linux, install dependencies: sudo apt-get install build-essential
-    ## TODO - 
+    if _exists apt-get; then
+      # https://docs.brew.sh/Homebrew-on-Linux#requirements
+      sudo apt-get update
+      sudo apt-get install -y build-essential procps curl file git
+    fi
     bash -c "$(curl -fsSL ${HOMEBREW_INSTALLER_URL})"
     if [ "$(uname)" = "Darwin" ]; then
       eval "$(/opt/homebrew/bin/brew shellenv)"
@@ -147,7 +161,7 @@ install_git() {
     if [ "$(uname)" = "Darwin" ]; then
       brew install git
     elif [ "$(uname)" = "Linux" ]; then
-      sudo apt-get install git
+      sudo apt-get install -y git
     else
       error "Error: Failed to install Git!"
       exit 1
@@ -174,6 +188,10 @@ install_zsh() {
 
     if [ "$(uname)" = "Darwin" ]; then
       brew install zsh zsh-completions
+    elif _exists apt-get; then
+      # The login shell must not depend on Homebrew: if brew broke, SSH logins would too
+      sudo apt-get update
+      sudo apt-get install -y zsh
     elif [ "$(uname)" = "Linux" ]; then
       brew install zsh zsh-completions
     else
@@ -192,9 +210,14 @@ install_zsh() {
     echo "1) When changing your default shell via chsh -s"
     echo
 
-    command -v zsh | sudo tee -a /etc/shells
+    local zsh_path
+    zsh_path="$(command -v zsh)"
+    if [ "$(uname)" = "Linux" ] && [ -x /usr/bin/zsh ]; then
+      zsh_path=/usr/bin/zsh
+    fi
+    grep -qxF "$zsh_path" /etc/shells || echo "$zsh_path" | sudo tee -a /etc/shells > /dev/null
 
-    chsh -s "$(command -v zsh)" || error "Error: Cannot set Zsh as default shell!"
+    chsh -s "$zsh_path" || error "Error: Cannot set Zsh as default shell!"
   fi
 
   finish
@@ -249,34 +272,11 @@ install_omzsh() {
 configure_sudo_ssh() {
   info "🔑  Configuring sudo authentication via SSH agent..."
 
-  # Preserve SSH_AUTH_SOCK when sudoing
-  local sudoers_file="/etc/sudoers.d/ssh-auth-sock"
-  if [ -f "$sudoers_file" ]; then
-    success "⏭️  SSH agent sudo config already exists. Skipping..."
+  local script="${HOME}/.local/share/chezmoi/setup/sudo-ssh.sh"
+  if [ -f "$script" ]; then
+    bash "$script"
   else
-    echo 'Defaults env_keep += "SSH_AUTH_SOCK"' | sudo tee "$sudoers_file" > /dev/null
-    sudo chmod 440 "$sudoers_file"
-    success "SSH_AUTH_SOCK preserved in sudo environment."
-  fi
-
-  # Linux only: install pam_ssh_agent_auth so sudo authenticates via SSH key
-  if [ "$(uname)" = "Linux" ]; then
-    if dpkg -s libpam-ssh-agent-auth &>/dev/null 2>&1; then
-      success "⏭️  libpam-ssh-agent-auth already installed. Skipping..."
-    else
-      info "    Installing libpam-ssh-agent-auth..."
-      sudo apt-get install -y libpam-ssh-agent-auth
-    fi
-
-    local pam_sudo="/etc/pam.d/sudo"
-    local pam_line="auth sufficient pam_ssh_agent_auth.so file=%h/.ssh/authorized_keys"
-    if grep -qF "pam_ssh_agent_auth" "$pam_sudo"; then
-      success "⏭️  PAM sudo already configured. Skipping..."
-    else
-      # Insert before the first auth or @include line (Ubuntu uses @include common-auth)
-      sudo sed -i "0,/^auth\|^@include/s||${pam_line}\n&|" "$pam_sudo"
-      success "PAM sudo configured to use SSH agent."
-    fi
+    error "🚨  ${script} not found — skipping"
   fi
 
   finish
@@ -312,6 +312,12 @@ on_finish() {
   echo
   success "Setup was successfully done!"
   success "Happy Coding!"
+  if [ "$(uname)" = "Linux" ]; then
+    echo
+    info "👉  New server? On your Mac, run these with the name you ssh to:"
+    info "      dotfiles-sync --add NAME"
+    info "      ~/.local/share/chezmoi/setup/ssh-login-alerts.sh NAME"
+  fi
   echo
   echo -ne "$RED"'-_-_-_-_-_-_-_-_-_-_-_-_-_-_'
   echo -e  "$RESET""$BOLD"',------,'"$RESET"
