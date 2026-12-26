@@ -6,8 +6,9 @@
 #   setup/ssh-login-alerts.sh server1         only the named hosts
 #   QUIET="backup deploy" setup/ssh-login-alerts.sh
 #
-# Accounts in QUIET belong to machines that log in often. They get one silent
-# message a day for each address and key, instead of one for every login.
+# After a login, more from the same account, address and key stay silent for 15
+# minutes. The next message then says how many there were. Accounts in QUIET belong
+# to machines that log in often: they get one silent message a day instead.
 #
 # It reads the system log rather than taking part in the login, so it cannot lock
 # you out. If ntfy is down, messages wait and are sent later.
@@ -60,6 +61,7 @@ STATE = os.environ.get("STATE_DIRECTORY", "/var/lib/ssh-login-alerts")
 CONF = json.load(open(os.environ.get("ALERTS_CONF", "/etc/ssh-login-alerts.json")))
 QUIET = set(CONF["quiet"].split())
 HOST = socket.gethostname().split(".")[0]
+COOL_OFF, DAY = 15 * 60, 24 * 60 * 60
 
 OPENSSH = re.compile(r"Accepted (\S+) for (\S+) from (\S+) port \d+ ssh2(?:: \S+ (SHA256:\S+))?")
 TAILSCALE = re.compile(r'handling new SSH connection from (.+) \((\S+)\) to ssh-user "([^"]+)"')
@@ -135,22 +137,26 @@ def main():
     log = subprocess.Popen(["journalctl", "-f", "-o", "json", *start,
                             "_UID=0", "SYSLOG_IDENTIFIER=sshd", "SYSLOG_IDENTIFIER=sshd-session",
                             "+", "_SYSTEMD_UNIT=tailscaled.service"], stdout=subprocess.PIPE, text=True)
-    first, seen = True, {}
+    first, seen = True, {}  # seen: login -> [time of the last message, logins since]
     for line in log.stdout:
         entry = json.loads(line)
         login = parse(entry)
         if login:
             at = int(entry["__REALTIME_TIMESTAMP"]) / 1e6
-            body = f"From {login['addr']}\n{login['how']}"
-            if time.time() - at > 120:
-                body += time.strftime("\nLogged in at %d %b %H:%M %Z", time.localtime(at))
             quiet = login["user"] in QUIET
             who = (login["user"], login["addr"], login["id"])
-            if not quiet or at - seen.get(who, 0) > 86400:
+            last = seen.get(who)
+            if last and at - last[0] < (DAY if quiet else COOL_OFF):
+                last[1] += 1
+            else:
+                body = f"From {login['addr']}\n{login['how']}"
+                if last and last[1]:
+                    body += f"\n{last[1]} more since the last message"
+                if time.time() - at > 120:
+                    body += time.strftime("\nLogged in at %d %b %H:%M %Z", time.localtime(at))
                 send(f"{HOST}: {login['user']} logged in", body, "low" if quiet else "default")
-                if quiet:
-                    seen = {k: t for k, t in seen.items() if at - t <= 86400}
-                    seen[who] = at
+                seen = {k: v for k, v in seen.items() if at - v[0] < DAY}
+                seen[who] = [at, 0]
         if login or first:
             save(entry["__CURSOR"])
             first = False
